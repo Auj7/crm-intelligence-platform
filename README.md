@@ -327,9 +327,3 @@ Organizations should still apply their own controls for:
 - Input files must contain the configured case information column.
 - The confidence score is a decision-support indicator, not a substitute for human review in sensitive cases.
 
----
-
-## 16. License
-
-Add the applicable license file and license terms before publishing the repository.
-
