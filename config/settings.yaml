@@ -1,0 +1,211 @@
+# ============================================================
+# CRM Intelligence — Main Configuration
+# All system behavior is controlled from here
+# Edit this file to tune the system without touching code
+# ============================================================
+
+# ------------------------------------------------------------
+# Project Metadata
+# ------------------------------------------------------------
+project:
+  name: "CRM Intelligence"
+  version: "0.1.0"
+  language: "bilingual"  # Arabic + English
+
+
+# ------------------------------------------------------------
+# Local LLM Configuration
+# ------------------------------------------------------------
+llm:
+  base_url: "http://localhost:11434"
+  timeout_seconds: 120
+
+  # Primary model: Classifier, Sub-Cat, Closure
+  primary_model:
+    name: "qwen2.5:32b-instruct-q4_K_M"
+    temperature: 0.1
+    max_tokens: 512
+    top_p: 0.9
+    seed: 42
+
+  # Reasoning model: Root Cause (needs deeper thinking)
+  reasoning_model:
+    name: "deepseek-r1:32b-qwen-distill-q4_K_M"
+    temperature: 0.3
+    max_tokens: 1024
+    top_p: 0.95
+
+  # Embeddings for semantic memory
+  embedding_model:
+    name: "BAAI/bge-m3"
+    dimension: 1024
+    max_seq_length: 8192
+    device: "cuda"  # "cuda" | "cpu" | "mps"
+    batch_size: 32
+
+  # Reranker for refining vector search
+  reranker_model:
+    name: "BAAI/bge-reranker-v2-m3"
+    device: "cuda"
+    batch_size: 16
+
+  max_concurrent_requests: 4
+
+
+# ------------------------------------------------------------
+# Memory System (Three-Tier Learning)
+# ------------------------------------------------------------
+memory:
+  # Tier 1: Exact-match cache
+  pattern_cache:
+    enabled: true
+    db_path: "data/cache/pattern_cache.db"
+    hash_algorithm: "xxh64"
+    normalize_text: true
+    max_entries: 10_000_000
+
+  # Tier 2: Vector similarity
+  semantic_memory:
+    enabled: true
+    db_path: "data/vectors/semantic_memory.lance"
+    similarity_threshold_exact: 0.92
+    similarity_threshold_few_shot: 0.75
+    top_k_examples: 5
+    rerank: true
+
+  # Tier 3: Auto-learned dictionaries
+  dictionary:
+    enabled: true
+    db_path: "data/cache/dictionaries.db"
+    auto_merge: true
+    merge_threshold: 0.88
+    min_frequency_to_keep: 2
+
+
+# ------------------------------------------------------------
+# Classification Behavior
+# ------------------------------------------------------------
+classification:
+  # Confidence tier thresholds (applied to FINAL composite score)
+  confidence:
+    high_threshold: 0.85
+    medium_threshold: 0.65
+    review_threshold: 0.70  # Below this → flag for human review
+
+  # Retry behavior for low-confidence results
+  retry:
+    max_attempts: 2
+    retry_below_confidence: 0.55
+
+
+# ------------------------------------------------------------
+# Closure Rules (Rule-based layer BEFORE LLM)
+# ------------------------------------------------------------
+closure_rules:
+  # Minimum length to even consider sending to LLM
+  min_chars_for_evaluation: 15
+
+  # Auto-decide rules (no LLM call needed)
+  auto_no_markers:
+    - ""
+    - "-"
+    - "--"
+    - "n/a"
+    - "na"
+    - "none"
+    - "null"
+    - "."
+    - "..."
+    - "no resolution"
+    - "no response"
+
+  auto_no_patterns:
+    # Regex patterns that mean "No" with high confidence
+    - "^closed$"
+    - "^done$"
+    - "^complete[d]?$"
+    - "^resolved$"
+    - "^ok$"
+    - "^ok\\.?$"
+
+  auto_partial_patterns:
+    # Phrases indicating transfer/escalation = Partial
+    - "transferred to"
+    - "escalated to"
+    - "forwarded to"
+    - "redirected to"
+    - "referred to"
+    - "تم التحويل"
+    - "تمت الإحالة"
+    - "تم إحالة"
+
+  # Length thresholds (heuristics, not absolutes)
+  short_resolution_max_chars: 25  # Below this, lean toward No/Partial
+
+
+# ------------------------------------------------------------
+# Data Processing
+# ------------------------------------------------------------
+data:
+  # Input field names (adjust to match your CRM file)
+  input_fields:
+    info_field: "info"
+    resolution_field: "Resolution"
+    case_id_field: "Case ID"
+
+  # Output column names (added to the original file)
+  output_columns:
+    sector: "Sector"
+    category: "Category"
+    sub_category: "Sub Category"
+    root_cause: "Case Root Cause"
+    confidence: "AI Confidence"
+    closure: "Sufficient Closure"
+
+  # Optional audit-trail columns (start with _ to mark internal)
+  output_metadata:
+    enabled: true
+    columns:
+      processing_tier: "_processing_tier"
+      confidence_breakdown: "_confidence_breakdown"
+      processed_at: "_processed_at"
+
+  # Batch processing
+  batch:
+    size: 32
+    parallel_batches: 4
+    checkpoint_every: 1000
+
+
+# ------------------------------------------------------------
+# File Paths (relative to project root)
+# ------------------------------------------------------------
+paths:
+  taxonomy_source: "data/taxonomy/CRM_Taxonomy_Dictionary.docx"
+  taxonomy_json: "data/taxonomy/taxonomy.json"
+  inputs_dir: "data/inputs"
+  outputs_dir: "data/outputs"
+  cache_dir: "data/cache"
+  vectors_dir: "data/vectors"
+  logs_dir: "data/logs"
+
+
+# ------------------------------------------------------------
+# Logging
+# ------------------------------------------------------------
+logging:
+  level: "INFO"
+  file_logging: true
+  console_logging: true
+  rotation: "100 MB"
+  retention: "30 days"
+
+
+# ------------------------------------------------------------
+# Streamlit UI
+# ------------------------------------------------------------
+ui:
+  page_title: "CRM Intelligence Dashboard"
+  port: 8501
+  theme: "auto"
+  max_upload_size_mb: 500

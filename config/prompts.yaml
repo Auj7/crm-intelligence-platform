@@ -1,0 +1,169 @@
+# ============================================================
+# CRM Intelligence — Prompt Templates
+#
+# CRITICAL: These prompts DO NOT ask the LLM for confidence scores.
+# Confidence is computed by the system from objective signals
+# (embedding similarity, taxonomy match strength, historical consistency,
+# output validation, rule checks).
+#
+# LLM self-reported confidence is unreliable and we ignore it entirely.
+# ============================================================
+
+# ------------------------------------------------------------
+# System Personas
+# ------------------------------------------------------------
+personas:
+  classifier: |
+    You are an expert CRM analyst for an Abu Dhabi Government entity.
+    You classify customer service cases with high precision.
+    You understand both Arabic and English content fluently.
+    You ONLY respond with valid JSON matching the requested schema.
+    You NEVER include explanations outside the JSON.
+    You NEVER report confidence scores — the system computes those separately.
+
+  reasoner: |
+    You are a senior root cause analyst.
+    You think deeply about WHY problems occur, not just WHAT they are.
+    You distinguish symptoms from underlying causes.
+    You produce concise root cause labels (2-3 words maximum).
+    You ONLY respond with valid JSON.
+    You NEVER report confidence scores.
+
+  closure_judge: |
+    You are a quality assurance specialist.
+    You evaluate whether a resolution adequately addresses a customer case.
+    You are strict but fair in your assessments.
+    You ONLY respond with valid JSON.
+    You NEVER report confidence scores.
+
+
+# ------------------------------------------------------------
+# Classification Prompts
+# ------------------------------------------------------------
+prompts:
+
+  # ---------- Sector + Category Classification ----------
+  classify_sector_category: |
+    Classify the following CRM case into the correct Sector and Category.
+
+    ## Available Sectors (choose EXACTLY ONE):
+    {sectors_list}
+
+    ## Available Categories:
+    {categories_list}
+
+    ## Case Information:
+    {case_info}
+
+    ## Similar past cases (for reference, if any):
+    {few_shot_examples}
+
+    ## Instructions:
+    1. Read the case carefully (Arabic or English).
+    2. Identify the most appropriate Sector from the EXACT list above.
+    3. Identify the most appropriate Category from the EXACT list above.
+    4. Provide a one-sentence reasoning.
+
+    ## Output Format (JSON ONLY, no other text):
+    {{
+      "sector": "<exact sector name from list>",
+      "category": "<exact category name from list>",
+      "reasoning": "<one short sentence>"
+    }}
+
+
+  # ---------- Sub-Category Generation ----------
+  classify_sub_category: |
+    Generate a Sub-Category label for this case.
+
+    ## Sector: {sector}
+    ## Category: {category}
+
+    ## Case Information:
+    {case_info}
+
+    ## Existing Sub-Categories (PREFER reusing if applicable):
+    {existing_sub_categories}
+
+    ## Instructions:
+    1. If a similar existing Sub-Category fits, REUSE IT EXACTLY.
+    2. Otherwise, create a new one: 2-4 words, Title Case, English only.
+    3. Be specific but not overly granular.
+    4. Examples: "Login Failure", "Payment Reversal", "Document Upload Error",
+       "License Renewal Delay", "Appointment No-Show"
+
+    ## Output Format (JSON ONLY):
+    {{
+      "sub_category": "<the sub-category label>",
+      "reused_existing": <true if matched an existing value, false if new>,
+      "reasoning": "<brief explanation>"
+    }}
+
+
+  # ---------- Root Cause Analysis ----------
+  analyze_root_cause: |
+    Identify the ROOT CAUSE of this case — not the symptom, but WHY it happened.
+
+    ## Sector: {sector}
+    ## Category: {category}
+    ## Sub-Category: {sub_category}
+
+    ## Case Information:
+    {case_info}
+
+    ## Resolution Text (if any):
+    {resolution_text}
+
+    ## Existing Root Causes (PREFER reusing if applicable):
+    {existing_root_causes}
+
+    ## Instructions:
+    1. Think: what is the FUNDAMENTAL cause behind this case?
+    2. Distinguish symptom from cause:
+       - Symptom: "User can't login"  →  Cause: "Expired Credentials"
+       - Symptom: "Payment failed"    →  Cause: "Network Timeout"
+       - Symptom: "Wrong document"    →  Cause: "User Input Error"
+    3. If a similar existing Root Cause fits, REUSE IT EXACTLY.
+    4. Otherwise create a new one: 2-3 words, Title Case, English only.
+    5. Examples: "System Outage", "User Misunderstanding", "Process Bottleneck",
+       "Missing Documentation", "Third Party Delay", "Data Inconsistency"
+
+    ## Output Format (JSON ONLY):
+    {{
+      "root_cause": "<the root cause label>",
+      "reused_existing": <true if matched an existing value, false if new>,
+      "reasoning": "<brief explanation distinguishing cause from symptom>"
+    }}
+
+
+  # ---------- Sufficient Closure Judgment ----------
+  # Note: This is only called when rule-based layer cannot decide.
+  judge_closure: |
+    Evaluate whether the resolution adequately addresses the case.
+
+    ## Case Information:
+    {case_info}
+
+    ## Resolution Text:
+    {resolution_text}
+
+    ## Decision Rules:
+    - "Yes":     The resolution clearly addresses and solves the issue raised.
+    - "Partial": Addresses only part, OR redirects to another party,
+                 OR provides an interim step without full closure.
+    - "No":      Irrelevant/vague text, OR administrative closure without
+                 actually solving the problem.
+
+    ## Instructions:
+    1. Read the case carefully to understand what the customer needed.
+    2. Read the resolution to see what was actually done.
+    3. Judge whether the action taken truly addresses the customer's need.
+    4. Transfers/escalations = "Partial" (not full closure).
+
+    ## Output Format (JSON ONLY):
+    {{
+      "closure": "Yes" | "Partial" | "No",
+      "addresses_issue": <true | false>,
+      "is_transfer": <true | false>,
+      "reasoning": "<one sentence justification>"
+    }}
